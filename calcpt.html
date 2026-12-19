@@ -3,15 +3,19 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>CalcPT v0.2.3</title>
+<title>CalcPT v0.2.4</title>
 
 <!-- Ícone da app na barra de tarefas -->
 <link rel="icon" type="image/png" href="calc-icon.png" />
 
 <!-- Campo de edição matemática -->
 <script src="https://cdn.jsdelivr.net/npm/mathlive/mathlive.min.js"></script>
-<!-- Motor de cálculo -->
+<!-- Motor de cálculo numérico e simbólico -->
 <script src="https://cdn.jsdelivr.net/npm/mathjs@13/lib/browser/math.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/nerdamer.core.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/Algebra.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/Calculus.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/Solve.js"></script>
 <!-- Renderização estática do histórico -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -75,8 +79,9 @@
 
   .history-panel {
     flex: 1;
+    min-height: 80px;
     overflow-y: auto;
-    padding: 16px;
+    padding: 12px 14px;
     scrollbar-width: thin;
     scrollbar-color: #444 transparent;
   }
@@ -86,7 +91,7 @@
   .history-content {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
     min-height: 100%;
   }
 
@@ -107,10 +112,22 @@
     align-items: flex-start;
     width: 100%;
     gap: 6px 14px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #2a2a2a;
+    padding: 8px 10px 10px;
+    border: 1px solid transparent;
+    border-bottom-color: #2a2a2a;
+    border-radius: 10px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.12s, border-color 0.12s;
   }
-  .history-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .history-row:last-child { border-bottom-color: transparent; }
+  .history-row:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .history-row.selected {
+    background: #1d2b38;
+    border-color: var(--blue);
+  }
 
   .history-input {
     color: var(--blue);
@@ -155,13 +172,17 @@
   .roots-list .katex, .roots-list .ML__latex { color: var(--green); }
 
   .mathfield-wrapper {
-    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 12px 16px;
     background: var(--panel);
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
   math-field {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     display: block;
     background: transparent;
     font-size: 1.5rem;
@@ -173,6 +194,34 @@
     border: none;
   }
   math-field::part(content) { color: #ffffff; }
+  /* Oculta o botão do teclado virtual nativo do MathLive */
+  math-field::part(virtual-keyboard-toggle) {
+    display: none;
+  }
+
+  .kbd-toggle-btn {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .kbd-toggle-btn:hover {
+    background: #2f2f32;
+    color: var(--text);
+  }
+  .kbd-toggle-btn.active {
+    background: #1d2b38;
+    border-color: var(--blue);
+    color: var(--blue);
+  }
 
   .mode-bar {
     display: flex;
@@ -200,7 +249,7 @@
     display: grid;
     grid-template-columns: repeat(8, 1fr);
     gap: 6px;
-    padding: 10px 16px 16px;
+    padding: 6px 16px 12px;
     background: var(--bg);
   }
   .key-btn {
@@ -210,12 +259,17 @@
     border-radius: 8px;
     padding: 9px 2px;
     cursor: pointer;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     transition: background 0.12s, border-color 0.12s;
   }
   .key-btn:hover { background: #2d2d30; border-color: #4a4a4a; }
   .key-btn:active { background: #34343a; }
 
+  .key-btn.calc-btn {
+    grid-column: span 2;
+    color: var(--accent);
+    font-weight: 600;
+  }
   .key-btn.clear-btn {
     grid-column: span 2;
     color: #e06c75;
@@ -226,6 +280,56 @@
     font-weight: 700;
   }
 
+  /* Teclado numérico e de operadores integrado na calculadora */
+  .numpad-grid {
+    display: none;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    padding: 10px 16px 14px;
+    background: var(--bg);
+    border-top: 1px solid #2a2a2a;
+  }
+  .numpad-grid.open {
+    display: grid;
+  }
+  .numpad-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px 4px;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .numpad-btn:hover { background: #2d2d30; border-color: #4a4a4a; }
+  .numpad-btn:active { background: #34343a; }
+
+  .numpad-btn.num {
+    background: #2b2b2e;
+    color: #ffffff;
+  }
+  .numpad-btn.num:hover { background: #35353a; }
+
+  .numpad-btn.op {
+    color: var(--blue);
+    font-size: 1.08rem;
+  }
+  .numpad-btn.nav {
+    color: var(--text-dim);
+    font-size: 0.95rem;
+  }
+  .numpad-btn.enter-btn {
+    background: #1d2b38;
+    border-color: var(--blue);
+    color: var(--blue);
+    font-size: 1.05rem;
+  }
+  .numpad-btn.enter-btn:hover {
+    background: #24384a;
+  }
+
   body.embed .calculator {
     width: 100%;
     height: 100%;
@@ -234,13 +338,25 @@
     border: none;
     box-shadow: none;
   }
+  /* Remove as restrições de largura quando instalada como app nativa */
+  @media (display-mode: standalone) {
+    .calculator {
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+  }
 </style>
 </head>
 <body>
 
 <div class="calculator">
   <div class="titlebar">
-    <span class="name">CalcPT <span style="color:var(--text-dim); font-weight:400;">v0.2.3</span></span>
+    <span class="name">CalcPT <span style="color:var(--text-dim); font-weight:400;">v0.2.4</span></span>
     <span id="status-label">pronto</span>
   </div>
 
@@ -248,13 +364,19 @@
     <div class="history-content" id="history-content">
       <div class="history-empty" id="history-empty">
         Escreve uma expressão e prime Enter.<br>
-        Ex.: <em>3/4 + √2</em> &nbsp;·&nbsp; <em>2/x = x+1</em>
+        Ex.: <em>3/4 + √2</em> &nbsp;·&nbsp; <em>2/x = x+1</em> &nbsp;·&nbsp; <em>d/dx(x²)</em> &nbsp;·&nbsp; <em>∫ x² dx</em>
       </div>
     </div>
   </div>
 
   <div class="mathfield-wrapper" id="mathfield-wrapper">
-    <math-field id="mathfield" virtual-keyboard-mode="off" smart-fence="true"></math-field>
+    <math-field id="mathfield" math-virtual-keyboard-policy="manual" virtual-keyboard-mode="off" smart-fence="true"></math-field>
+    <button class="kbd-toggle-btn" id="kbd-toggle-btn" type="button" title="Mostrar/ocultar números e operadores" aria-label="Mostrar/ocultar teclado numérico" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="2.5"></rect>
+        <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"></path>
+      </svg>
+    </button>
   </div>
 
   <div class="mode-bar">
@@ -263,6 +385,13 @@
   </div>
 
   <div class="keys-grid" id="keys-grid">
+    <!-- Linha 1: Cálculo (Derivadas e Integrais) -->
+    <button class="key-btn calc-btn" data-cmd="deriv" title="Derivada simbólica">d/dx</button>
+    <button class="key-btn calc-btn" data-cmd="deriv_at" title="Derivada numérica num ponto">d/dx|ₐ</button>
+    <button class="key-btn calc-btn" data-cmd="integ" title="Primitiva (Integral indefinido)">∫ dx</button>
+    <button class="key-btn calc-btn" data-cmd="def_integ" title="Integral definido numérico">∫ₐᵇ dx</button>
+
+    <!-- Linha 2: Potências, raízes, constantes -->
     <button class="key-btn" data-cmd="pow">xʸ</button>
     <button class="key-btn" data-cmd="sqrt">√</button>
     <button class="key-btn" data-cmd="cbrt">³√</button>
@@ -272,13 +401,41 @@
     <button class="key-btn" data-cmd="parens">( )</button>
     <button class="key-btn" data-cmd="varx">x</button>
 
+    <!-- Linha 3: Trig, logs, limpar -->
     <button class="key-btn" data-cmd="sin">sin</button>
     <button class="key-btn" data-cmd="cos">cos</button>
     <button class="key-btn" data-cmd="tan">tan</button>
-    <button class="key-btn" data-cmd="log">log</button>
-    <button class="key-btn" data-cmd="ln">ln</button>
+    <button class="key-btn" data-cmd="log" title="Logaritmo decimal (base 10)">log</button>
+    <button class="key-btn" data-cmd="ln" title="Logaritmo natural (base e)">ln</button>
     <button class="key-btn ac-btn" data-cmd="ac">AC</button>
     <button class="key-btn clear-btn" data-cmd="clear">Limpar Histórico</button>
+  </div>
+
+  <!-- Teclado numérico e de operadores integrado -->
+  <div class="numpad-grid" id="numpad-grid" aria-label="Números e operadores">
+    <button class="numpad-btn num" data-val="7">7</button>
+    <button class="numpad-btn num" data-val="8">8</button>
+    <button class="numpad-btn num" data-val="9">9</button>
+    <button class="numpad-btn op" data-op="/" title="Dividir">÷</button>
+    <button class="numpad-btn nav" data-action="backspace" title="Apagar">⌫</button>
+
+    <button class="numpad-btn num" data-val="4">4</button>
+    <button class="numpad-btn num" data-val="5">5</button>
+    <button class="numpad-btn num" data-val="6">6</button>
+    <button class="numpad-btn op" data-op="*" title="Multiplicar">×</button>
+    <button class="numpad-btn nav" data-action="left" title="Mover cursor à esquerda">←</button>
+
+    <button class="numpad-btn num" data-val="1">1</button>
+    <button class="numpad-btn num" data-val="2">2</button>
+    <button class="numpad-btn num" data-val="3">3</button>
+    <button class="numpad-btn op" data-op="-" title="Subtrair">−</button>
+    <button class="numpad-btn nav" data-action="right" title="Mover cursor à direita">→</button>
+
+    <button class="numpad-btn num" data-val="0">0</button>
+    <button class="numpad-btn num" data-val=".">.</button>
+    <button class="numpad-btn op" data-val="=" title="Sinal de igual (para equações)">=</button>
+    <button class="numpad-btn op" data-op="+" title="Somar">+</button>
+    <button class="numpad-btn enter-btn" data-action="enter" title="Calcular (Enter)">↵</button>
   </div>
 </div>
 
@@ -305,13 +462,28 @@
   let exactMode = false;
   let history = [];
   let lastAnsLatex = null;
+  let selectedHistoryIndex = -1;
 
   const mf = document.getElementById('mathfield');
+  const statusLabel = document.getElementById('status-label');
   const historyPanel = document.getElementById('history-panel');
   const historyContent = document.getElementById('history-content');
   const historyEmpty = document.getElementById('history-empty');
   const degRadBtn = document.getElementById('deg-rad-btn');
   const exactBtn = document.getElementById('exact-btn');
+  const kbdToggleBtn = document.getElementById('kbd-toggle-btn');
+  const numpadGrid = document.getElementById('numpad-grid');
+
+  // Garante que o teclado virtual flutuante do MathLive nunca abre
+  mf.mathVirtualKeyboardPolicy = 'manual';
+  if (window.mathVirtualKeyboard) {
+    window.mathVirtualKeyboard.hide();
+    window.mathVirtualKeyboard.addEventListener('virtual-keyboard-toggle', () => {
+      if (window.mathVirtualKeyboard.visible) {
+        window.mathVirtualKeyboard.hide();
+      }
+    });
+  }
 
   const mathFraction = math.create(math.all, { number: 'Fraction' });
 
@@ -320,7 +492,9 @@
   }
 
   if (window.ResizeObserver) {
-    new ResizeObserver(scrollHistoryToBottom).observe(historyContent);
+    new ResizeObserver(() => {
+      if (selectedHistoryIndex === -1) scrollHistoryToBottom();
+    }).observe(historyContent);
   }
 
   function focusMathField(retries) {
@@ -332,33 +506,178 @@
     }
   }
 
+  function updateHistorySelectionUI(shouldScroll) {
+    const rows = historyContent.querySelectorAll('.history-row');
+    rows.forEach((row, idx) => {
+      const isSelected = idx === selectedHistoryIndex;
+      row.classList.toggle('selected', isSelected);
+      if (isSelected && shouldScroll) {
+        row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+    statusLabel.textContent = selectedHistoryIndex >= 0
+      ? 'Enter para editar'
+      : 'pronto';
+  }
+
+  function selectHistoryItem(index, shouldScroll = true) {
+    if (history.length === 0 || index < 0 || index >= history.length) {
+      selectedHistoryIndex = -1;
+    } else {
+      selectedHistoryIndex = index;
+    }
+    updateHistorySelectionUI(shouldScroll);
+  }
+
+  function loadHistoryEntry(index) {
+    if (index < 0 || index >= history.length) return;
+    const entry = history[index];
+    selectedHistoryIndex = -1;
+    updateHistorySelectionUI(false);
+    mf.setValue(entry.inputLatex);
+    try {
+      mf.executeCommand('moveToMathfieldEnd');
+    } catch {
+      mf.position = mf.lastOffset;
+    }
+    mf.focus();
+  }
+
   focusMathField();
   window.addEventListener('load', () => focusMathField());
-  document.getElementById('mathfield-wrapper').addEventListener('click', () => mf.focus());
+
+  document.getElementById('mathfield-wrapper').addEventListener('click', (e) => {
+    if (!e.target.closest('#kbd-toggle-btn')) {
+      if (selectedHistoryIndex !== -1) selectHistoryItem(-1, false);
+      mf.focus();
+    }
+  });
+
+  // Clique seleciona a entrada no histórico; duplo clique carrega para edição
+  historyContent.addEventListener('click', (e) => {
+    const row = e.target.closest('.history-row');
+    if (!row) {
+      if (selectedHistoryIndex !== -1) selectHistoryItem(-1, false);
+      return;
+    }
+    const idx = parseInt(row.dataset.index, 10);
+    if (!isNaN(idx)) {
+      selectHistoryItem(idx, false);
+      mf.focus();
+    }
+  });
+
+  historyContent.addEventListener('dblclick', (e) => {
+    const row = e.target.closest('.history-row');
+    if (!row) return;
+    const idx = parseInt(row.dataset.index, 10);
+    if (!isNaN(idx)) {
+      loadHistoryEntry(idx);
+    }
+  });
+
+  // Alterna o painel integrado de números e operadores
+  kbdToggleBtn.addEventListener('mousedown', (e) => e.preventDefault());
+  kbdToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = numpadGrid.classList.toggle('open');
+    kbdToggleBtn.classList.toggle('active', isOpen);
+    kbdToggleBtn.setAttribute('aria-pressed', String(isOpen));
+    requestAnimationFrame(() => {
+      if (selectedHistoryIndex === -1) scrollHistoryToBottom();
+    });
+    mf.focus();
+  });
+
+  function insertOperator(op) {
+    const current = mf.getValue('latex').trim();
+    if (current === '' && lastAnsLatex !== null) {
+      const needsParens = /[+\-]/.test(lastAnsLatex.replace(/^[-+]/, ''));
+      const wrappedAns = needsParens ? `\\left(${lastAnsLatex}\\right)` : lastAnsLatex;
+      if (op === '/') {
+        mf.insert(`\\frac{${lastAnsLatex}}{#?}`, { focus: true });
+      } else if (op === '*') {
+        mf.insert(`${wrappedAns}\\times `, { focus: true });
+      } else {
+        mf.insert(`${lastAnsLatex}${op}`, { focus: true });
+      }
+      return;
+    }
+    if (op === '/') {
+      mf.insert('\\div ', { focus: true });
+    } else if (op === '*') {
+      mf.insert('\\times ', { focus: true });
+    } else {
+      mf.insert(op, { focus: true });
+    }
+  }
+
+  // Evita perder o foco do campo matemático ao clicar nas teclas numéricas
+  numpadGrid.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.numpad-btn')) e.preventDefault();
+  });
+
+  numpadGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.numpad-btn');
+    if (!btn) return;
+
+    if (btn.dataset.action === 'enter' && selectedHistoryIndex !== -1) {
+      loadHistoryEntry(selectedHistoryIndex);
+      return;
+    }
+    if (selectedHistoryIndex !== -1) {
+      selectHistoryItem(-1, false);
+    }
+
+    if (btn.dataset.val !== undefined) {
+      mf.insert(btn.dataset.val, { focus: true });
+    } else if (btn.dataset.op !== undefined) {
+      insertOperator(btn.dataset.op);
+    } else if (btn.dataset.action) {
+      switch (btn.dataset.action) {
+        case 'backspace': mf.executeCommand('deleteBackward'); break;
+        case 'left':      mf.executeCommand('moveToPreviousChar'); break;
+        case 'right':     mf.executeCommand('moveToNextChar'); break;
+        case 'enter':     handleEnter(); return;
+      }
+    }
+    mf.focus();
+  });
 
   updateModeLabels();
 
   document.getElementById('keys-grid').addEventListener('click', (e) => {
     const btn = e.target.closest('.key-btn');
     if (!btn) return;
+    if (selectedHistoryIndex !== -1) selectHistoryItem(-1, false);
     const cmd = btn.dataset.cmd;
 
     switch (cmd) {
-      case 'pow':    mf.insert('{#@}^{#?}', {focus:true}); break;
-      case 'sqrt':   mf.insert('\\sqrt{#?}', {focus:true}); break;
-      case 'cbrt':   mf.insert('\\sqrt[3]{#?}', {focus:true}); break;
-      case 'frac':   mf.insert('\\frac{#?}{#?}', {focus:true}); break;
-      case 'pi':     mf.insert('\\pi', {focus:true}); break;
-      case 'euler':  mf.insert('e', {focus:true}); break;
-      case 'parens': mf.insert('\\left(#?\\right)', {focus:true}); break;
-      case 'varx':   mf.insert('x', {focus:true}); break;
-      case 'sin':    mf.insert('\\sin\\left(#?\\right)', {focus:true}); break;
-      case 'cos':    mf.insert('\\cos\\left(#?\\right)', {focus:true}); break;
-      case 'tan':    mf.insert('\\tan\\left(#?\\right)', {focus:true}); break;
-      case 'log':    mf.insert('\\log\\left(#?\\right)', {focus:true}); break;
-      case 'ln':     mf.insert('\\ln\\left(#?\\right)', {focus:true}); break;
-      case 'ac':     mf.setValue(''); break;
-      case 'clear':  clearHistory(); break;
+      case 'deriv':     mf.insert('\\frac{d}{dx}\\left(#?\\right)', {focus:true}); break;
+      case 'deriv_at':  mf.insert('\\left.\\frac{d}{dx}\\left(#?\\right)\\right|_{x=#?}', {focus:true}); break;
+      case 'integ':     mf.insert('\\int \\left(#?\\right)\\,dx', {focus:true}); break;
+      case 'def_integ': mf.insert('\\int_{#?}^{#?}\\left(#?\\right)\\,dx', {focus:true}); break;
+      case 'pow':       mf.insert('{#@}^{#?}', {focus:true}); break;
+      case 'sqrt':      mf.insert('\\sqrt{#?}', {focus:true}); break;
+      case 'cbrt':      mf.insert('\\sqrt[3]{#?}', {focus:true}); break;
+      case 'frac':
+        if (mf.getValue('latex').trim() === '' && lastAnsLatex !== null) {
+          mf.insert(`\\frac{${lastAnsLatex}}{#?}`, {focus:true});
+        } else {
+          mf.insert('\\frac{#?}{#?}', {focus:true});
+        }
+        break;
+      case 'pi':        mf.insert('\\pi', {focus:true}); break;
+      case 'euler':     mf.insert('e', {focus:true}); break;
+      case 'parens':    mf.insert('\\left(#?\\right)', {focus:true}); break;
+      case 'varx':      mf.insert('x', {focus:true}); break;
+      case 'sin':       mf.insert('\\sin\\left(#?\\right)', {focus:true}); break;
+      case 'cos':       mf.insert('\\cos\\left(#?\\right)', {focus:true}); break;
+      case 'tan':       mf.insert('\\tan\\left(#?\\right)', {focus:true}); break;
+      case 'log':       mf.insert('\\log\\left(#?\\right)', {focus:true}); break;
+      case 'ln':        mf.insert('\\ln\\left(#?\\right)', {focus:true}); break;
+      case 'ac':        mf.setValue(''); break;
+      case 'clear':     clearHistory(); break;
     }
     mf.focus();
   });
@@ -392,34 +711,95 @@
     exactBtn.classList.toggle('active', exactMode);
   }
 
+  // Captura na fase de capture para intercetar setas do histórico, Enter, '/' e '*' antes do MathLive
   mf.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp') {
+      if (history.length > 0) {
+        if (selectedHistoryIndex !== -1) {
+          e.preventDefault();
+          e.stopPropagation();
+          selectHistoryItem(Math.max(0, selectedHistoryIndex - 1));
+          return;
+        }
+        const current = mf.getValue('latex').trim();
+        if (current === '') {
+          e.preventDefault();
+          e.stopPropagation();
+          selectHistoryItem(history.length - 1);
+          return;
+        }
+        // Se houver expressão no campo, só entra no histórico se o MathLive
+        // não mover o cursor verticalmente (ex.: dentro de fração ou expoente)
+        const posBefore = mf.position;
+        const valBefore = mf.getValue('latex');
+        setTimeout(() => {
+          if (mf.position === posBefore && mf.getValue('latex') === valBefore) {
+            selectHistoryItem(history.length - 1);
+          }
+        }, 0);
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown' && selectedHistoryIndex !== -1) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (selectedHistoryIndex < history.length - 1) {
+        selectHistoryItem(selectedHistoryIndex + 1);
+      } else {
+        selectHistoryItem(-1, false);
+      }
+      return;
+    }
+
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleEnter();
+      e.stopPropagation();
+      if (selectedHistoryIndex !== -1) {
+        loadHistoryEntry(selectedHistoryIndex);
+      } else {
+        handleEnter();
+      }
       return;
     }
+
     if (e.key === 'Escape') {
       e.preventDefault();
-      mf.setValue('');
+      e.stopPropagation();
+      if (selectedHistoryIndex !== -1) {
+        selectHistoryItem(-1, false);
+      } else {
+        mf.setValue('');
+      }
       return;
     }
-    const opLatex = { '+': '+', '-': '-', '*': '\\times ', '/': '/' };
-    if (opLatex[e.key] && lastAnsLatex !== null) {
+
+    // Qualquer outra tecla de escrita cancela a seleção do histórico
+    if (
+      selectedHistoryIndex !== -1 &&
+      !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)
+    ) {
+      selectHistoryItem(-1, false);
+    }
+
+    const opKeys = ['+', '-', '*', '/'];
+    if (opKeys.includes(e.key) && lastAnsLatex !== null) {
       const current = mf.getValue('latex').trim();
       if (current === '') {
         e.preventDefault();
-        mf.insert(lastAnsLatex);
-        mf.insert(opLatex[e.key]);
+        e.stopPropagation();
+        insertOperator(e.key);
       }
     }
-  });
+  }, { capture: true });
 
   function handleEnter() {
     const latex = mf.getValue('latex').trim();
     if (!latex) return;
+    selectedHistoryIndex = -1;
     const entry = processInput(latex);
     history.push(entry);
-    if (entry.type !== 'error') {
+    if (entry.type !== 'error' && entry.ansLatex) {
       lastAnsLatex = entry.ansLatex;
     }
     mf.setValue('');
@@ -430,6 +810,7 @@
   function clearHistory() {
     history = [];
     lastAnsLatex = null;
+    selectedHistoryIndex = -1;
     renderHistory();
     mf.focus();
   }
@@ -610,7 +991,8 @@
   }
 
   function displayLatex(latex) {
-    let s = latex.replace(/\\left|\\right/g, '');
+    let s = latex.replace(/\\left\.|\\right\|/g, (m) => m);
+    s = s.replace(/\\left(?!\.)|\\right(?!\|)/g, '');
     s = s.replace(/\\div\s*/g, '/');
     s = fracify(s);
     s = s.replace(/\\frac/g, '\\dfrac');
@@ -664,9 +1046,20 @@
     return -1;
   }
 
+  function findClosingParen(str, openIndex) {
+    let depth = 1;
+    for (let i = openIndex + 1; i < str.length; i++) {
+      if (str[i] === '(') depth++;
+      else if (str[i] === ')') { depth--; if (depth === 0) return i; }
+    }
+    return -1;
+  }
+
   function readArg(latex, pos) {
+    while (pos < latex.length && latex[pos] === ' ') pos++;
     if (latex[pos] === '{') {
       const close = findClosingBrace(latex, pos);
+      if (close === -1) return { content: latex.slice(pos + 1), end: latex.length };
       return { content: latex.slice(pos + 1, close), end: close + 1 };
     }
     return { content: latex[pos] || '', end: pos + 1 };
@@ -716,25 +1109,101 @@
     return out;
   }
 
+  function processLogBase(latex) {
+    let out = latex;
+    let idx;
+    while ((idx = out.indexOf('\\log_')) !== -1) {
+      const base = readArg(out, idx + 5);
+      let pos = base.end;
+      while (pos < out.length && out[pos] === ' ') pos++;
+      let argContent, argEnd;
+      if (out[pos] === '(') {
+        const close = findClosingParen(out, pos);
+        if (close === -1) break;
+        argContent = out.slice(pos + 1, close);
+        argEnd = close + 1;
+      } else {
+        const arg = readArg(out, pos);
+        argContent = arg.content;
+        argEnd = arg.end;
+      }
+      out = out.slice(0, idx) + `(log(${argContent})/log(${base.content}))` + out.slice(argEnd);
+    }
+    return out;
+  }
+
+  // Converte log10(u) para (log(u)/log(10)) nos motores simbólicos (onde log = ln)
+  function expandLog10ToLn(expr) {
+    let out = expr;
+    let idx;
+    while ((idx = out.indexOf('log10(')) !== -1) {
+      const openParen = idx + 5;
+      const closeParen = findClosingParen(out, openParen);
+      if (closeParen === -1) break;
+      const inner = out.slice(openParen + 1, closeParen);
+      out = out.slice(0, idx) + `(log(${inner})/log(10))` + out.slice(closeParen + 1);
+    }
+    return out;
+  }
+
+  function insertImplicitMultiplication(expr) {
+    const funcs = new Set([
+      'nthRoot', 'sqrt', 'log10',
+      'asin', 'acos', 'atan',
+      'sin', 'cos', 'tan',
+      'log', 'exp', 'abs'
+    ]);
+    const tokenRegex = /(?:\d+\.\d*|\.\d+|\d+)|nthRoot|sqrt|log10|asin|acos|atan|sin|cos|tan|log|exp|abs|pi|[a-zA-Z]|[^\s]/g;
+    const tokens = expr.match(tokenRegex);
+    if (!tokens) return expr;
+
+    const getType = (t) => {
+      if (/^(?:\d|\.)/.test(t) && t !== '.') return 'num';
+      if (funcs.has(t)) return 'func';
+      if (t === 'pi' || /^[a-zA-Z]$/.test(t)) return 'ident';
+      if (t === '(') return 'lparen';
+      if (t === ')') return 'rparen';
+      return 'other';
+    };
+
+    let out = tokens[0];
+    for (let i = 1; i < tokens.length; i++) {
+      const prev = getType(tokens[i - 1]);
+      const curr = getType(tokens[i]);
+      const needsMul =
+        (prev === 'num' && (curr === 'ident' || curr === 'func' || curr === 'lparen')) ||
+        (prev === 'ident' && (curr === 'num' || curr === 'ident' || curr === 'func' || curr === 'lparen')) ||
+        (prev === 'rparen' && (curr === 'num' || curr === 'ident' || curr === 'func' || curr === 'lparen'));
+      if (needsMul) out += '*';
+      out += tokens[i];
+    }
+    return out;
+  }
+
   function latexToExpr(rawLatex) {
     let s = rawLatex;
     s = s.replace(/\\left|\\right/g, '');
+    s = s.replace(/\\exponentialE|\\mathrm\{e\}/g, 'e');
     s = processSqrt(s);
     s = processFrac(s);
     s = processSuperscript(s);
+    s = processLogBase(s);
     s = s.replace(/\\cdot/g, '*');
     s = s.replace(/\\times/g, '*');
     s = s.replace(/\\div/g, '/');
     s = s.replace(/\\ln/g, 'log');
     s = s.replace(/\\log/g, 'log10');
     s = s.replace(/\\pi/g, 'pi');
+    s = s.replace(/\\arcsin/g, 'asin');
+    s = s.replace(/\\arccos/g, 'acos');
+    s = s.replace(/\\arctan/g, 'atan');
     s = s.replace(/\\sin/g, 'sin');
     s = s.replace(/\\cos/g, 'cos');
     s = s.replace(/\\tan/g, 'tan');
     s = s.replace(/\\,|\\!|\\;|\\ /g, '');
     s = s.replace(/\{/g, '(').replace(/\}/g, ')');
     s = s.replace(/\\/g, '');
-    return s.trim();
+    return insertImplicitMultiplication(s.trim());
   }
 
   function applyDegConversion(exprStr) {
@@ -743,7 +1212,15 @@
 
   function formatApproxNumber(num) {
     if (typeof num !== 'number' || !isFinite(num)) return null;
-    if (Number.isInteger(num)) return String(num);
+    if (Math.abs(num) < 1e-12) return '0';
+    if (Number.isInteger(num) && Math.abs(num) < 1e12) return String(num);
+    if (Math.abs(num) < 1e-4 || Math.abs(num) >= 1e9) {
+      const expStr = num.toExponential(4);
+      const [mant, exp] = expStr.split('e');
+      const cleanMant = mant.replace(/0+$/, '').replace(/\.$/, '');
+      const cleanExp = parseInt(exp, 10);
+      return `${cleanMant}\\times 10^{${cleanExp}}`;
+    }
     let s = num.toFixed(4);
     s = s.replace(/0+$/, '').replace(/\.$/, '');
     return s;
@@ -756,6 +1233,17 @@
     return `\\frac{${numerator}}{${denominator}}`;
   }
 
+  function gcd(a, b) {
+    a = Math.abs(Math.round(a));
+    b = Math.abs(Math.round(b));
+    while (b !== 0) {
+      const t = a % b;
+      a = b;
+      b = t;
+    }
+    return a || 1;
+  }
+
   function simplifySqrt(n) {
     if (!Number.isInteger(n) || n < 0) return null;
     let coef = 1, inside = n;
@@ -765,20 +1253,315 @@
     return { coef, inside };
   }
 
-  function toNiceFraction(x, maxDen) {
+  function toNiceFraction(x, maxDen, tol) {
     maxDen = maxDen || 1000;
-    if (Math.abs(x - Math.round(x)) < 1e-9) return { n: Math.round(x), d: 1 };
-    let h1 = 1, h2 = 0, k1 = 0, k2 = 1, b = x;
+    tol = tol || 1e-9;
+    if (!isFinite(x)) return null;
+    if (Math.abs(x - Math.round(x)) < tol) return { n: Math.round(x), d: 1 };
+    const sign = x < 0 ? -1 : 1;
+    let b = Math.abs(x);
+    let h1 = 1, h2 = 0, k1 = 0, k2 = 1;
     for (let i = 0; i < 30; i++) {
       const a = Math.floor(b);
       let aux = h1; h1 = a * h1 + h2; h2 = aux;
       aux = k1; k1 = a * k1 + k2; k2 = aux;
-      if (Math.abs(b - a) < 1e-10 || k1 > maxDen) break;
+      if (Math.abs(b - a) < 1e-12 || k1 > maxDen) break;
       b = 1 / (b - a);
     }
     if (k1 === 0 || k1 > maxDen) return null;
-    if (Math.abs(x - h1 / k1) > 1e-9) return null;
-    return { n: h1, d: k1 };
+    if (Math.abs(Math.abs(x) - h1 / k1) > tol) return null;
+    return { n: sign * h1, d: k1 };
+  }
+
+  function formatRationalMultiple(n, d, sym) {
+    const sign = n < 0 ? '-' : '';
+    const absN = Math.abs(n);
+    const numStr = absN === 1 ? sym : `${absN}${sym}`;
+    return d === 1 ? `${sign}${numStr}` : `${sign}\\frac{${numStr}}{${d}}`;
+  }
+
+  // Reconhece formas exatas comuns (frações, potências de e, ln, múltiplos de π e raízes)
+  function recognizeExactValue(val, maxDen = 500) {
+    if (typeof val !== 'number' || !isFinite(val)) return null;
+    if (Math.abs(val) < 1e-12) return '0';
+
+    // 1. Fração racional
+    const frac = toNiceFraction(val, maxDen, 1e-10);
+    if (frac) {
+      return frac.d === 1 ? String(frac.n) : `\\frac{${frac.n}}{${frac.d}}`;
+    }
+
+    const sign = val < 0 ? '-' : '';
+    const absVal = Math.abs(val);
+
+    // 2. Potências de e: ±e^(p/q) (ex.: e, e^2, e^3, e^{-1}, e^{1/2})
+    const lnAbs = Math.log(absVal);
+    const eExp = toNiceFraction(lnAbs, 12, 1e-10);
+    if (
+      eExp &&
+      eExp.n !== 0 &&
+      Math.abs(eExp.n) <= 20 &&
+      Math.abs(absVal - Math.exp(eExp.n / eExp.d)) <= 1e-10 * absVal
+    ) {
+      if (eExp.d === 1) {
+        return eExp.n === 1 ? `${sign}e` : `${sign}e^{${eExp.n}}`;
+      }
+      return `${sign}e^{\\frac{${eExp.n}}{${eExp.d}}}`;
+    }
+
+    // 3. Logaritmo natural de racional: ln(p/q) (ex.: e^x = 5 -> ln(5))
+    if (absVal <= 15) {
+      const expVal = Math.exp(val);
+      const lnArg = toNiceFraction(expVal, 50, 1e-10);
+      if (
+        lnArg &&
+        lnArg.n > 0 &&
+        lnArg.n <= 200 &&
+        Math.abs(val - Math.log(lnArg.n / lnArg.d)) <= 1e-10 * Math.max(1, absVal)
+      ) {
+        if (lnArg.d === 1) return `\\ln(${lnArg.n})`;
+        if (lnArg.n === 1) return `-\\ln(${lnArg.d})`;
+        return `\\ln\\left(\\frac{${lnArg.n}}{${lnArg.d}}\\right)`;
+      }
+    }
+
+    // 4. Múltiplos racionais de π (ex.: π/2, 3π/4)
+    const piMult = toNiceFraction(val / Math.PI, 24, 1e-10);
+    if (
+      piMult &&
+      piMult.n !== 0 &&
+      Math.abs(piMult.n) <= 48 &&
+      Math.abs(val - (piMult.n / piMult.d) * Math.PI) <= 1e-10 * absVal
+    ) {
+      return formatRationalMultiple(piMult.n, piMult.d, '\\pi');
+    }
+
+    // 5. Raiz quadrada de racional (ex.: √2, 2√2, √3/2)
+    const sq = val * val;
+    if (sq <= 1e6) {
+      const sqFrac = toNiceFraction(sq, 100, 1e-10);
+      if (
+        sqFrac &&
+        sqFrac.n > 0 &&
+        sqFrac.n <= 1000 &&
+        Math.abs(absVal - Math.sqrt(sqFrac.n / sqFrac.d)) <= 1e-10 * absVal
+      ) {
+        const simp = simplifySqrt(sqFrac.n * sqFrac.d);
+        if (simp) {
+          const g = gcd(simp.coef, sqFrac.d);
+          const numCoef = simp.coef / g;
+          const den = sqFrac.d / g;
+          const rad = simp.inside === 1 ? '' : `\\sqrt{${simp.inside}}`;
+          const numStr = (numCoef === 1 && rad) ? rad : `${numCoef}${rad}`;
+          return den === 1 ? `${sign}${numStr}` : `${sign}\\frac{${numStr}}{${den}}`;
+        }
+      }
+    }
+
+    // 6. Múltiplos racionais simples de e^k (ex.: e^2/2, 2e, 3e^{-1})
+    for (const k of [1, 2, 3, -1, -2]) {
+      const ek = Math.exp(k);
+      const mult = toNiceFraction(val / ek, 12, 1e-10);
+      if (
+        mult &&
+        mult.n !== 0 &&
+        Math.abs(mult.n) <= 24 &&
+        Math.abs(val - (mult.n / mult.d) * ek) <= 1e-10 * absVal
+      ) {
+        const sym = k === 1 ? 'e' : `e^{${k}}`;
+        return formatRationalMultiple(mult.n, mult.d, sym);
+      }
+    }
+
+    return null;
+  }
+
+  // --- CÁLCULO: DERIVADAS E INTEGRAIS ---
+
+  function adaptiveSimpson(f, a, b, eps, maxDepth) {
+    function simpson(a, b) {
+      const c = (a + b) / 2;
+      return ((b - a) / 6) * (f(a) + 4 * f(c) + f(b));
+    }
+    function recurse(a, b, eps, whole, fa, fb, fc, depth) {
+      const c = (a + b) / 2;
+      const h = b - a;
+      const d = (a + c) / 2;
+      const e = (c + b) / 2;
+      const fd = f(d);
+      const fe = f(e);
+      const left = (h / 12) * (fa + 4 * fd + fc);
+      const right = (h / 12) * (fc + 4 * fe + fb);
+      const delta = left + right - whole;
+      if (depth <= 0 || Math.abs(delta) <= 15 * eps) {
+        return left + right + delta / 15;
+      }
+      return recurse(a, c, eps / 2, left, fa, fc, fd, depth - 1) +
+             recurse(c, b, eps / 2, right, fc, fb, fe, depth - 1);
+    }
+    const fa = f(a), fb = f(b), fc = f((a + b) / 2);
+    const whole = simpson(a, b);
+    return recurse(a, b, eps, whole, fa, fb, fc, maxDepth);
+  }
+
+  function replaceExpWithPower(tex) {
+    let out = tex;
+    const regex = /\\(?:mathrm\{exp\}|operatorname\{exp\}|exp)\s*\(/g;
+    let m;
+    while ((m = regex.exec(out)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      const closeIdx = findClosingParen(out, openIdx);
+      if (closeIdx === -1) break;
+      const inner = out.slice(openIdx + 1, closeIdx);
+      out = out.slice(0, m.index) + `e^{${inner}}` + out.slice(closeIdx + 1);
+      regex.lastIndex = m.index;
+    }
+    return out;
+  }
+
+  // Limpa LaTeX simbólico e converte sempre o logaritmo natural (log) para \ln e exp(...) para e^{...}
+  function cleanSymbolicTex(tex) {
+    let out = tex
+      .replace(/(\d)\s*\\cdot\s*(\d)/g, '$1\\times $2')
+      .replace(/\\cdot\s*/g, '')
+      .replace(/\\mathrm\{log\}/g, '\\ln')
+      .replace(/\\operatorname\{log\}/g, '\\ln')
+      .replace(/\\log(?![a-zA-Z0-9_])/g, '\\ln')
+      .replace(/\\left\(/g, '(')
+      .replace(/\\right\)/g, ')');
+    return replaceExpWithPower(out);
+  }
+
+  function computeCalculus(rawLatex) {
+    const trimmed = rawLatex.trim();
+
+    // 1. Derivada numérica num ponto: \left.\frac{d}{dx}(expr)\right|_{x=a}
+    const derivAtMatch = trimmed.match(/^(?:\\left\.)?\\frac\{d\}\{dx\}(.+?)(?:\\right)?\|_\{x=(.+?)\}$/);
+    if (derivAtMatch) {
+      const exprLatex = derivAtMatch[1].trim();
+      const pointLatex = derivAtMatch[2].trim();
+      const exprStr = latexToExpr(exprLatex);
+      const symExprStr = expandLog10ToLn(exprStr);
+      const pointStr = latexToExpr(pointLatex);
+      let x0;
+      try {
+        x0 = Number(math.evaluate(pointStr));
+        if (!isFinite(x0)) throw new Error();
+      } catch {
+        return { type: 'error', inputLatex: rawLatex, message: 'Ponto inválido' };
+      }
+
+      // Tenta derivada simbólica primeiro, com fallback numérico (diferença centrada)
+      let val = NaN;
+      try {
+        const dNode = math.derivative(symExprStr, 'x');
+        val = Number(dNode.evaluate({ x: x0 }));
+      } catch {
+        try {
+          const compiled = math.compile(exprStr);
+          const f = (x) => Number(compiled.evaluate({ x }));
+          const h = 1e-6;
+          val = (f(x0 + h) - f(x0 - h)) / (2 * h);
+        } catch {
+          return { type: 'error', inputLatex: rawLatex, message: 'Erro na derivada' };
+        }
+      }
+
+      const approxLatex = formatApproxNumber(val);
+      if (approxLatex === null) return { type: 'error', inputLatex: rawLatex, message: 'Erro numérico' };
+      const exactLatex = recognizeExactValue(val, 999) || approxLatex;
+      return { type: 'value', inputLatex: rawLatex, approxLatex, exactLatex, ansLatex: exactLatex };
+    }
+
+    // 2. Derivada simbólica: \frac{d}{dx}(expr)
+    const derivMatch = trimmed.match(/^\\frac\{d\}\{dx\}(.+)$/);
+    if (derivMatch) {
+      const exprStr = expandLog10ToLn(latexToExpr(derivMatch[1].trim()));
+      try {
+        let tex;
+        if (typeof nerdamer !== 'undefined') {
+          tex = cleanSymbolicTex(nerdamer.diff(exprStr, 'x').toTeX());
+        } else {
+          tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTex());
+        }
+        return { type: 'value', inputLatex: rawLatex, approxLatex: tex, exactLatex: tex, ansLatex: tex };
+      } catch {
+        try {
+          const tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTex());
+          return { type: 'value', inputLatex: rawLatex, approxLatex: tex, exactLatex: tex, ansLatex: tex };
+        } catch {
+          return { type: 'error', inputLatex: rawLatex, message: 'Não foi possível derivar' };
+        }
+      }
+    }
+
+    // 3. Integral definido numérico: \int_{a}^{b} expr dx
+    if (trimmed.startsWith('\\int_') || trimmed.startsWith('\\int^')) {
+      let pos = 4; // após \int
+      let lowerLatex = null, upperLatex = null;
+      for (let k = 0; k < 2; k++) {
+        while (pos < trimmed.length && trimmed[pos] === ' ') pos++;
+        if (trimmed[pos] === '_') {
+          const arg = readArg(trimmed, pos + 1);
+          lowerLatex = arg.content;
+          pos = arg.end;
+        } else if (trimmed[pos] === '^') {
+          const arg = readArg(trimmed, pos + 1);
+          upperLatex = arg.content;
+          pos = arg.end;
+        }
+      }
+      if (lowerLatex !== null && upperLatex !== null) {
+        let bodyLatex = trimmed.slice(pos).trim();
+        bodyLatex = bodyLatex.replace(/(\\,|\s|\\;)*(\\mathrm\{d\}|d)x\s*$/, '').trim();
+        const exprStr = latexToExpr(bodyLatex);
+        let a, b;
+        try {
+          a = Number(math.evaluate(latexToExpr(lowerLatex)));
+          b = Number(math.evaluate(latexToExpr(upperLatex)));
+          if (!isFinite(a) || !isFinite(b)) throw new Error();
+        } catch {
+          return { type: 'error', inputLatex: rawLatex, message: 'Limites inválidos' };
+        }
+
+        try {
+          const compiled = math.compile(exprStr);
+          const f = (x) => Number(compiled.evaluate({ x }));
+          const sign = a <= b ? 1 : -1;
+          const lo = Math.min(a, b), hi = Math.max(a, b);
+          const val = (lo === hi) ? 0 : sign * adaptiveSimpson(f, lo, hi, 1e-9, 14);
+          const approxLatex = formatApproxNumber(val);
+          if (approxLatex === null) return { type: 'error', inputLatex: rawLatex, message: 'Integral divergente' };
+          const exactLatex = recognizeExactValue(val, 999) || approxLatex;
+          return { type: 'value', inputLatex: rawLatex, approxLatex, exactLatex, ansLatex: exactLatex };
+        } catch {
+          return { type: 'error', inputLatex: rawLatex, message: 'Erro no integral' };
+        }
+      }
+    }
+
+    // 4. Primitiva / Integral indefinido: \int expr dx
+    if (trimmed.startsWith('\\int')) {
+      let bodyLatex = trimmed.slice(4).trim();
+      bodyLatex = bodyLatex.replace(/(\\,|\s|\\;)*(\\mathrm\{d\}|d)x\s*$/, '').trim();
+      const exprStr = expandLog10ToLn(latexToExpr(bodyLatex));
+      if (typeof nerdamer === 'undefined') {
+        return { type: 'error', inputLatex: rawLatex, message: 'Motor simbólico indisponível' };
+      }
+      try {
+        const res = nerdamer.integrate(exprStr, 'x');
+        const tex = cleanSymbolicTex(res.toTeX());
+        if (tex.includes('integrate')) {
+          return { type: 'error', inputLatex: rawLatex, message: 'Sem primitiva elementar' };
+        }
+        const fullTex = `${tex} + C`;
+        return { type: 'value', inputLatex: rawLatex, approxLatex: fullTex, exactLatex: fullTex, ansLatex: tex };
+      } catch {
+        return { type: 'error', inputLatex: rawLatex, message: 'Não foi possível primitivar' };
+      }
+    }
+
+    return null;
   }
 
   function computeValue(exprAll, rawLatex) {
@@ -805,29 +1588,109 @@
         throw new Error('resultado não é uma Fraction');
       }
     } catch (err) {
-      const sqrtMatch = exprDeg.trim().match(/^sqrt\((\d+)\)$/);
-      if (sqrtMatch) {
-        const val = parseInt(sqrtMatch[1], 10);
-        if (val === 0) {
-          exactLatex = '0';
-        } else {
-          const simp = simplifySqrt(val);
-          if (simp) {
-            exactLatex = simp.inside === 1
-              ? String(simp.coef)
-              : (simp.coef === 1 ? `\\sqrt{${simp.inside}}` : `${simp.coef}\\sqrt{${simp.inside}}`);
-          }
-        }
+      const recognized = recognizeExactValue(approxNum, 999);
+      if (recognized) {
+        exactLatex = recognized;
         ansLatex = exactLatex;
-      } else {
-        const nice = toNiceFraction(approxNum, 999);
-        if (nice) {
-          exactLatex = nice.d === 1 ? String(nice.n) : `\\frac{${nice.n}}{${nice.d}}`;
-          ansLatex = exactLatex;
-        }
       }
     }
     return { type: 'value', inputLatex: rawLatex, approxLatex, exactLatex, ansLatex };
+  }
+
+  function splitTopLevel(str) {
+    const items = [];
+    let buf = '', depth = 0;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') depth--;
+      if (ch === ',' && depth === 0) {
+        if (buf.trim()) items.push(buf.trim());
+        buf = '';
+      } else {
+        buf += ch;
+      }
+    }
+    if (buf.trim()) items.push(buf.trim());
+    return items;
+  }
+
+  function symbolicSolve(lhsExpr, rhsExpr, evalF) {
+    if (typeof nerdamer === 'undefined') return [];
+    const eqStr = `${lhsExpr}=${rhsExpr}`;
+    const rawItems = [];
+
+    // 1. Tenta nerdamer(eq).solveFor('x') (mais fiável para equações com =, log, exp, etc.)
+    try {
+      const exprObj = nerdamer(eqStr);
+      if (exprObj && typeof exprObj.solveFor === 'function') {
+        const sols = exprObj.solveFor('x');
+        if (Array.isArray(sols)) {
+          sols.forEach((s) => rawItems.push(s));
+        } else if (sols) {
+          rawItems.push(sols);
+        }
+      }
+    } catch { }
+
+    // 2. Fallback para nerdamer.solve(eq, 'x')
+    if (rawItems.length === 0 && typeof nerdamer.solve === 'function') {
+      try {
+        const solved = nerdamer.solve(eqStr, 'x');
+        let txt = solved.text().trim();
+        if (txt.startsWith('[') && txt.endsWith(']')) txt = txt.slice(1, -1);
+        if (txt) {
+          splitTopLevel(txt).forEach((item) => rawItems.push(item));
+        }
+      } catch { }
+    }
+
+    const results = [];
+    for (const raw of rawItems) {
+      const itemText = (typeof raw === 'string')
+        ? raw.trim()
+        : (raw && raw.text ? raw.text().trim() : String(raw).trim());
+      if (!itemText || /\bi\b|\bx\b/.test(itemText)) continue;
+
+      let val = NaN;
+      try {
+        const evaluated = math.evaluate(itemText);
+        if (evaluated && typeof evaluated === 'object' && 're' in evaluated && 'im' in evaluated) {
+          if (Math.abs(evaluated.im) < 1e-9) val = evaluated.re;
+        } else {
+          val = Number(evaluated);
+        }
+      } catch {
+        try {
+          val = Number(nerdamer(itemText).text('decimals'));
+        } catch {
+          val = NaN;
+        }
+      }
+      if (!isFinite(val)) continue;
+      const res = evalF(val);
+      if (!isFinite(res) || Math.abs(res) > Math.max(1e-4, 1e-5 * Math.abs(val))) continue;
+
+      // Rejeita decimais longos ou frações artificiais enormes devolvidas pelo solver numérico do Nerdamer
+      const looksApproximate = /^-?\d+\.\d{5,}$/.test(itemText) || (/\d{7,}/.test(itemText) && Math.abs(val) < 1e6);
+      let tex = null;
+      if (!looksApproximate) {
+        try {
+          const rawTex = (typeof raw !== 'string' && raw && raw.toTeX)
+            ? raw.toTeX()
+            : nerdamer(itemText).toTeX();
+          tex = cleanSymbolicTex(rawTex);
+        } catch {
+          tex = null;
+        }
+      }
+      results.push({ value: val, exactLatex: tex });
+    }
+    return results;
+  }
+
+  function sameRoot(a, b) {
+    return Math.abs(a - b) < Math.max(1e-6, 1e-4 * Math.max(Math.abs(a), Math.abs(b)));
   }
 
   function computeEquation(exprAll, rawLatex) {
@@ -836,6 +1699,7 @@
       return { type: 'error', inputLatex: rawLatex, message: 'Equação inválida' };
     }
     const diffExprRaw = `(${parts[0]})-(${parts[1]})`;
+    const hasTrig = /\b(sin|cos|tan)\b/.test(diffExprRaw);
     const diffExpr = degMode ? applyDegConversion(diffExprRaw) : diffExprRaw;
     let compiled;
     try {
@@ -846,13 +1710,27 @@
     const evalF = (x) => {
       try {
         const v = compiled.evaluate({ x });
+        if (v && typeof v === 'object' && 're' in v && 'im' in v) {
+          return Math.abs(v.im) < 1e-10 && isFinite(v.re) ? v.re : NaN;
+        }
         const n = (v && v.toNumber) ? v.toNumber() : Number(v);
         return isFinite(n) ? n : NaN;
       } catch (err) {
         return NaN;
       }
     };
-    let exactRoots = null;
+
+    const candidates = [];
+    const addCandidate = (value, exactLatex) => {
+      const existing = candidates.find((c) => sameRoot(c.value, value));
+      if (existing) {
+        if (!existing.exactLatex && exactLatex) existing.exactLatex = exactLatex;
+      } else {
+        candidates.push({ value, exactLatex: exactLatex || null });
+      }
+    };
+
+    // 1. Atalho exato para equações lineares e quadráticas
     const fm2 = evalF(-2), fm1 = evalF(-1), f0 = evalF(0), fp1 = evalF(1), fp2 = evalF(2);
     if ([fm2, fm1, f0, fp1, fp2].every(isFinite)) {
       const c = f0;
@@ -861,37 +1739,38 @@
       const predicted = a * 4 + b * 2 + c;
       if (Math.abs(predicted - fp2) < 1e-6 * (1 + Math.abs(fp2))) {
         if (Math.abs(a) < 1e-9) {
-          if (Math.abs(b) >= 1e-9) exactRoots = [-c / b];
+          if (Math.abs(b) >= 1e-9) addCandidate(-c / b, null);
         } else {
           const disc = b * b - 4 * a * c;
           if (disc >= -1e-7) {
             const d = Math.max(disc, 0);
             const r1 = (-b + Math.sqrt(d)) / (2 * a);
             const r2 = (-b - Math.sqrt(d)) / (2 * a);
-            exactRoots = d < 1e-9 ? [r1] : [r1, r2];
-          } else {
-            exactRoots = [];
+            addCandidate(r1, null);
+            if (d >= 1e-9) addCandidate(r2, null);
           }
         }
       }
     }
-    const numericRoots = numericSolve(evalF);
-    let candidates = numericRoots.slice();
-    if (exactRoots) {
-      exactRoots.forEach((r) => {
-        if (!candidates.some((x) => Math.abs(x - r) < 1e-4)) candidates.push(r);
-      });
+
+    // 2. Resolução simbólica (ex.: ln(2x+1)=2 -> (e^2-1)/2, ln(x)=2 -> e^2)
+    if (!hasTrig) {
+      const symLhs = expandLog10ToLn(parts[0]);
+      const symRhs = expandLog10ToLn(parts[1]);
+      symbolicSolve(symLhs, symRhs, evalF).forEach((r) => addCandidate(r.value, r.exactLatex));
     }
-    candidates.sort((x, y) => x - y);
+
+    // 3. Resolução numérica multi-escala (cobre de 10^-12 até 10^12)
+    numericSolve(evalF, hasTrig).forEach((val) => addCandidate(val, null));
+
+    candidates.sort((a, b) => a.value - b.value);
     if (candidates.length === 0) {
       return { type: 'equation', inputLatex: rawLatex, roots: [], ansLatex: null };
     }
-    const roots = candidates.map((val) => {
-      let exact = null;
-      const niceFrac = toNiceFraction(val, 500);
-      if (niceFrac) {
-        exact = niceFrac.d === 1 ? String(niceFrac.n) : `\\frac{${niceFrac.n}}{${niceFrac.d}}`;
-      }
+    const roots = candidates.map((cand) => {
+      const val = cand.value;
+      const recognized = recognizeExactValue(val, 500);
+      const exact = recognized || cand.exactLatex;
       const approx = formatApproxNumber(val) || '0';
       return { approxLatex: approx, exactLatex: exact || approx, value: val };
     });
@@ -899,43 +1778,96 @@
     return { type: 'equation', inputLatex: rawLatex, roots, ansLatex };
   }
 
-  function numericSolve(evalF) {
+  function numericSolve(evalF, hasTrig) {
     const roots = [];
-    const step = 0.02;
+    const maxRoots = 20;
     const addRoot = (r) => {
-      if (!roots.some((x) => Math.abs(x - r) < 1e-4)) roots.push(r);
+      if (roots.length >= maxRoots) return;
+      if (!roots.some((x) => sameRoot(x, r))) roots.push(r);
     };
-    let prevX = -10;
-    let prevY = evalF(prevX);
-    for (let x = -10 + step; x <= 10 + 1e-9; x += step) {
-      const y = evalF(x);
-      if (isFinite(prevY) && isFinite(y)) {
-        if (Math.abs(prevY) < 1e-9) {
-          addRoot(prevX);
-        } else if (prevY * y < 0) {
-          const initialScale = Math.max(Math.abs(prevY), Math.abs(y), 1e-9);
-          let a = prevX, b = x, fa = prevY;
-          for (let i = 0; i < 60; i++) {
-            const m = (a + b) / 2;
-            const fm = evalF(m);
-            if (!isFinite(fm)) break;
-            if (fa * fm <= 0) { b = m; } else { a = m; fa = fm; }
-          }
-          const root = (a + b) / 2;
-          const residual = evalF(root);
-          if (isFinite(residual) && Math.abs(residual) < initialScale) {
-            addRoot(root);
+
+    function scanPoints(points) {
+      if (points.length < 2 || roots.length >= maxRoots) return;
+      let prevX = points[0];
+      let prevY = evalF(prevX);
+      for (let i = 1; i < points.length; i++) {
+        if (roots.length >= maxRoots) break;
+        const x = points[i];
+        const y = evalF(x);
+        if (isFinite(prevY) && isFinite(y)) {
+          if (Math.abs(prevY) < 1e-11) {
+            addRoot(prevX);
+          } else if (prevY * y < 0) {
+            const initialScale = Math.max(Math.abs(prevY), Math.abs(y), 1e-9);
+            let a = prevX, b = x, fa = prevY;
+            for (let k = 0; k < 70; k++) {
+              const m = (a + b) / 2;
+              if (m === a || m === b) break;
+              const fm = evalF(m);
+              if (!isFinite(fm)) break;
+              if (fa * fm <= 0) { b = m; } else { a = m; fa = fm; }
+            }
+            const root = (a + b) / 2;
+            const residual = evalF(root);
+            if (isFinite(residual) && Math.abs(residual) < Math.min(1e-2 * initialScale, Math.max(1e-4, 1e-5 * initialScale))) {
+              addRoot(root);
+            }
           }
         }
+        prevX = x;
+        prevY = y;
       }
-      prevX = x;
-      prevY = y;
+      if (roots.length < maxRoots && isFinite(prevY) && Math.abs(prevY) < 1e-11) {
+        addRoot(prevX);
+      }
     }
+
+    function linSpace(start, end, step) {
+      const pts = [];
+      for (let x = start; x < end - step * 0.25; x += step) pts.push(x);
+      pts.push(end);
+      return pts;
+    }
+
+    function logSpace(start, end, factor) {
+      const pts = [];
+      for (let x = start; x < end; x *= factor) pts.push(x);
+      pts.push(end);
+      return pts;
+    }
+
+    if (hasTrig) {
+      if (degMode) {
+        scanPoints(linSpace(-360, 360, 0.5));
+      } else {
+        scanPoints(linSpace(-10, 10, 0.02));
+      }
+      return roots;
+    }
+
+    // 1. Intervalo principal [-20, 20] + resolução logarítmica junto a 0
+    const nearZeroPos = logSpace(1e-12, 0.02, 1.15);
+    scanPoints(nearZeroPos);
+    scanPoints(nearZeroPos.slice().reverse().map((v) => -v));
+    scanPoints(linSpace(-20, 20, 0.02));
+
+    // 2. Intervalos intermédios [-500, -20] e [20, 500]
+    scanPoints(linSpace(20, 500, 0.25));
+    scanPoints(linSpace(-500, -20, 0.25));
+
+    // 3. Intervalos largos [500, 10^12] e [-10^12, -500]
+    const largePos = logSpace(500, 1e12, 1.02);
+    scanPoints(largePos);
+    scanPoints(largePos.slice().reverse().map((v) => -v));
+
     return roots;
   }
 
   function processInput(rawLatex) {
     try {
+      const calcResult = computeCalculus(rawLatex);
+      if (calcResult) return calcResult;
+
       const exprAll = latexToExpr(rawLatex);
       if (exprAll.includes('=') && /x/.test(exprAll)) {
         return computeEquation(exprAll, rawLatex);
@@ -988,17 +1920,26 @@
   function renderHistory() {
     historyContent.innerHTML = '';
     if (history.length === 0) {
+      selectedHistoryIndex = -1;
       historyContent.appendChild(historyEmpty);
+      updateHistorySelectionUI(false);
       scrollHistoryToBottom();
       return;
     }
-    history.forEach((entry) => {
+    if (selectedHistoryIndex >= history.length) {
+      selectedHistoryIndex = -1;
+    }
+    history.forEach((entry, idx) => {
       const row = document.createElement('div');
       row.className = 'history-row';
+      row.dataset.index = String(idx);
+      row.title = 'Duplo clique ou Enter para editar';
+
       const inputSpan = document.createElement('div');
       inputSpan.className = 'history-input';
       inputSpan.appendChild(createDisplayField(displayLatex(entry.inputLatex)));
       row.appendChild(inputSpan);
+
       const resultSpan = document.createElement('div');
       if (entry.type === 'error') {
         resultSpan.className = 'history-result error';
@@ -1026,11 +1967,14 @@
       row.appendChild(resultSpan);
       historyContent.appendChild(row);
     });
-    scrollHistoryToBottom();
+    updateHistorySelectionUI(false);
+    if (selectedHistoryIndex === -1) scrollHistoryToBottom();
     requestAnimationFrame(() => {
       fitChunks(historyContent);
-      scrollHistoryToBottom();
-      requestAnimationFrame(scrollHistoryToBottom);
+      if (selectedHistoryIndex === -1) {
+        scrollHistoryToBottom();
+        requestAnimationFrame(scrollHistoryToBottom);
+      }
     });
   }
 })();
@@ -1044,7 +1988,7 @@
     const savedY = localStorage.getItem('calcY');
     const savedW = localStorage.getItem('calcW');
     const savedH = localStorage.getItem('calcH');
-    
+
     const width = savedW ? parseInt(savedW) : 420;
     const height = savedH ? parseInt(savedH) : 700;
     window.resizeTo(width, height);
