@@ -1206,8 +1206,21 @@
     return insertImplicitMultiplication(s.trim());
   }
 
+  // Envolve todo o argumento de sin/cos/tan em (pi/180)*(...) para suportar expressões como cos(x+30)
   function applyDegConversion(exprStr) {
-    return exprStr.replace(/\b(sin|cos|tan)\(/g, '$1(pi/180*');
+    let out = exprStr;
+    const regex = /\b(sin|cos|tan)\(/g;
+    let match;
+    while ((match = regex.exec(out)) !== null) {
+      const openIdx = match.index + match[0].length - 1;
+      const closeIdx = findClosingParen(out, openIdx);
+      if (closeIdx === -1) break;
+      const inner = out.slice(openIdx + 1, closeIdx);
+      const replacement = `${match[1]}((pi/180)*(${inner}))`;
+      out = out.slice(0, match.index) + replacement + out.slice(closeIdx + 1);
+      regex.lastIndex = match.index + match[1].length + 11;
+    }
+    return out;
   }
 
   function formatApproxNumber(num) {
@@ -1482,12 +1495,12 @@
         if (typeof nerdamer !== 'undefined') {
           tex = cleanSymbolicTex(nerdamer.diff(exprStr, 'x').toTeX());
         } else {
-          tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTex());
+          tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTeX());
         }
         return { type: 'value', inputLatex: rawLatex, approxLatex: tex, exactLatex: tex, ansLatex: tex };
       } catch {
         try {
-          const tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTex());
+          const tex = cleanSymbolicTex(math.simplify(math.derivative(exprStr, 'x')).toTeX());
           return { type: 'value', inputLatex: rawLatex, approxLatex: tex, exactLatex: tex, ansLatex: tex };
         } catch {
           return { type: 'error', inputLatex: rawLatex, message: 'Não foi possível derivar' };
@@ -1700,6 +1713,7 @@
     }
     const diffExprRaw = `(${parts[0]})-(${parts[1]})`;
     const hasTrig = /\b(sin|cos|tan)\b/.test(diffExprRaw);
+    const hasNonPoly = /\b(sin|cos|tan|asin|acos|atan|log|log10|exp|sqrt|nthRoot|abs)\b/.test(diffExprRaw);
     const diffExpr = degMode ? applyDegConversion(diffExprRaw) : diffExprRaw;
     let compiled;
     try {
@@ -1730,24 +1744,39 @@
       }
     };
 
-    // 1. Atalho exato para equações lineares e quadráticas
-    const fm2 = evalF(-2), fm1 = evalF(-1), f0 = evalF(0), fp1 = evalF(1), fp2 = evalF(2);
-    if ([fm2, fm1, f0, fp1, fp2].every(isFinite)) {
-      const c = f0;
-      const a = ((fp1 - c) + (fm1 - c)) / 2;
-      const b = ((fp1 - c) - (fm1 - c)) / 2;
-      const predicted = a * 4 + b * 2 + c;
-      if (Math.abs(predicted - fp2) < 1e-6 * (1 + Math.abs(fp2))) {
-        if (Math.abs(a) < 1e-9) {
-          if (Math.abs(b) >= 1e-9) addCandidate(-c / b, null);
-        } else {
-          const disc = b * b - 4 * a * c;
-          if (disc >= -1e-7) {
-            const d = Math.max(disc, 0);
-            const r1 = (-b + Math.sqrt(d)) / (2 * a);
-            const r2 = (-b - Math.sqrt(d)) / (2 * a);
-            addCandidate(r1, null);
-            if (d >= 1e-9) addCandidate(r2, null);
+    // 1. Atalho exato para equações lineares e quadráticas (ignora funções não polinomiais e valida o resíduo)
+    if (!hasNonPoly) {
+      const fm2 = evalF(-2), fm1 = evalF(-1), f0 = evalF(0), fp1 = evalF(1), fp2 = evalF(2);
+      if ([fm2, fm1, f0, fp1, fp2].every(isFinite)) {
+        const c = f0;
+        const a = ((fp1 - c) + (fm1 - c)) / 2;
+        const b = ((fp1 - c) - (fm1 - c)) / 2;
+        const predicted = a * 4 + b * 2 + c;
+        const fm3 = evalF(-3), fp3 = evalF(3);
+        const matchesQuad =
+          Math.abs(predicted - fp2) < 1e-10 * (1 + Math.abs(fp2)) &&
+          (!isFinite(fp3) || Math.abs((a * 9 + b * 3 + c) - fp3) < 1e-10 * (1 + Math.abs(fp3))) &&
+          (!isFinite(fm3) || Math.abs((a * 9 - b * 3 + c) - fm3) < 1e-10 * (1 + Math.abs(fm3)));
+        if (matchesQuad) {
+          const tryAddQuadRoot = (r) => {
+            if (!isFinite(r)) return;
+            const res = evalF(r);
+            const scale = Math.max(1, Math.abs(c), Math.abs(a) * r * r, Math.abs(b) * Math.abs(r));
+            if (isFinite(res) && Math.abs(res) < 1e-7 * scale) {
+              addCandidate(r, null);
+            }
+          };
+          if (Math.abs(a) < 1e-11) {
+            if (Math.abs(b) >= 1e-11) tryAddQuadRoot(-c / b);
+          } else {
+            const disc = b * b - 4 * a * c;
+            if (disc >= -1e-9 * (b * b + 4 * Math.abs(a * c) + 1)) {
+              const d = Math.max(disc, 0);
+              const r1 = (-b + Math.sqrt(d)) / (2 * a);
+              const r2 = (-b - Math.sqrt(d)) / (2 * a);
+              tryAddQuadRoot(r1);
+              if (d >= 1e-12) tryAddQuadRoot(r2);
+            }
           }
         }
       }
